@@ -1591,7 +1591,8 @@ body:has(#material-tag-delete-dialog[open]) { overflow: hidden; }
 .storage-editor input:focus-visible { outline: 3px solid var(--color-accent-soft); outline-offset: 1px; }
 .storage-input-hint { margin: 6px 0 10px; color: var(--color-text-secondary); font-size: 11px; line-height: 1.5; }
 .storage-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.storage-editor-actions .button { min-width: 0; padding: 7px 12px; font-size: 12px; }
+.storage-editor-actions .button { flex: 0 0 auto; width: auto; min-width: 0; min-height: 34px; padding: 7px 12px; border-radius: 6px; font-size: 12px; }
+.storage-editor-actions .button-secondary { border: 1px solid var(--color-border-default); color: var(--color-text-secondary); background: var(--color-bg-control); }
 .storage-editor-actions #storage-browse { margin-right: auto; }
 .storage-error-details { margin-top: 8px; color: var(--color-status-error); font-size: 11px; }
 .storage-error-details summary { cursor: pointer; }

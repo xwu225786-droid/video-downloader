@@ -96,6 +96,8 @@ async def test_storage_editor_survives_picker_failure_and_saves_manually(static_
         await page.locator('#storage-change').click()
         await expect(page.locator('#storage-path-input')).to_have_value('C:\\手动最终位置')
         await page.locator('#storage-editor').screenshot(path=f'/tmp/voxpull-storage-editor-{width}.png')
+        boxes = [await page.locator('#'+name).bounding_box() for name in ['storage-browse','storage-cancel','storage-save']]
+        assert max(box['y'] for box in boxes) - min(box['y'] for box in boxes) <= 1
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert errors == []
         await browser.close()
