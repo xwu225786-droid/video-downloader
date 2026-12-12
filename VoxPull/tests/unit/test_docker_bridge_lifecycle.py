@@ -64,3 +64,29 @@ def test_explicit_stop_removes_login_service(lifecycle, monkeypatch):
     m.stop_bridge()
     assert calls == [["launchctl", "bootout", target]]
     assert not path.exists()
+
+
+def test_agent_spec_is_stable_across_terminal_and_finder_environments(lifecycle, monkeypatch):
+    m = lifecycle
+    first = m.bridge_agent_spec(["python", "bridge"])[2]
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setenv("LANG", "C")
+    monkeypatch.setenv("TMPDIR", "/different-temp-directory")
+    assert m.bridge_agent_spec(["python", "bridge"])[2] == first
+
+
+def test_bootstrap_retries_while_previous_service_is_being_removed(lifecycle, monkeypatch):
+    m = lifecycle
+    monkeypatch.setattr(m, "stop_bridge", lambda: None)
+    monkeypatch.setattr(m, "bridge_agent_loaded", lambda target: False)
+    monkeypatch.setattr(m.time, "sleep", lambda seconds: None)
+    attempts=[]
+    def run(command, **kwargs):
+        attempts.append(command)
+        if len(attempts) == 1:
+            return SimpleNamespace(returncode=5, stdout="", stderr="Input/output error")
+        (m.BRIDGE / "health.json").write_text(json.dumps({"pid": m.os.getpid()}))
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(m.subprocess, "run", run)
+    m.start_bridge_agent(["python", "bridge"])
+    assert len(attempts) == 2

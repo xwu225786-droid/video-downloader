@@ -3,6 +3,41 @@
 在本地保存分享链接中的视频、图文素材，提取字幕，并按需生成 AI 总结。基于 [VoxPull](https://github.com/memorate/VoxPull) 定制开发。
 
 
+## 桌面快捷启动（用户和 AI 安装助手）
+
+完成下方对应系统的依赖初始化后，在项目根目录运行一次快捷方式创建工具：
+
+| 系统 | 双击运行 | 创建结果 |
+| --- | --- | --- |
+| Windows | `Windows创建桌面快捷方式.bat` | 当前用户桌面的 `视频下载器.lnk`，支持系统重定向到 OneDrive 的桌面 |
+| macOS | `创建桌面快捷方式.command` | `~/Applications/视频下载器.app` 和桌面的应用链接 |
+
+以后双击桌面“视频下载器”图标即可启动服务并打开软件页面；服务已经运行时，会直接打开页面并复用原有进程。Mac 上已选择 Docker 运行方式的现有项目会继续使用原方式。启动失败会显示错误，日志位于 `.local-tools/state/desktop-launcher.log`。
+
+这是源码安装的桌面启动器。运行依赖仍需先初始化；快捷方式绑定当前项目位置，移动项目后请按新路径重新初始化并创建快捷方式。重复运行创建工具可更新本项目生成的图标；同名的其他文件或应用会保留，并提示处理名称冲突。
+
+### 可直接发给 WorkBuddy 等 AI 的操作说明
+
+> 请按照本仓库 README 为当前系统完成依赖初始化，保留已有配置和下载内容，然后为当前用户创建“视频下载器”桌面快捷方式。在项目根目录执行下方对应命令，并验证图标启动后能打开软件页面、重复启动会复用原有服务。若项目移动过，请先更新运行环境路径，再重新创建图标。
+
+Windows PowerShell：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\VoxPull\scripts\create-desktop-shortcut.ps1
+```
+
+macOS 终端：
+
+```bash
+bash ./创建桌面快捷方式.command
+```
+
+AI 也可以在已初始化的 Python 环境中调用统一入口；把 `<项目绝对路径>` 换成当前项目根目录，创建工具会识别系统：
+
+```bash
+python -m voxpull.desktop_shortcut --project-root "<项目绝对路径>"
+```
+
 ## 功能
 
 - 支持抖音、小红书、Bilibili 等分享链接；实际可用性取决于平台访问权限、作品状态与下载器支持情况。
@@ -81,7 +116,7 @@ Windows 可通过应用的登录窗口保存登录态。现有的“同步系统
 
 仓库保留 `Dockerfile`、`compose.yaml` 和 `scripts/` 中的维护工具，详见 [Docker 部署说明](docs/Docker部署.md)。
 
-原双击 `.command` 入口依赖开发机的 `.local-tools` 布局，不是已经打包好的通用安装程序。首次在新电脑使用时，优先采用上面的原生初始化流程。
+`启动应用.command` 和桌面图标共用启动入口；其他 Docker 维护脚本用于原开发环境。首次在新电脑使用时，先完成上面的原生初始化流程，再创建桌面快捷方式。
 
 ## 目录结构
 

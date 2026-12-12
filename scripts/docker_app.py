@@ -81,7 +81,12 @@ def bridge_agent_spec(command):
     label = f"com.voxpull.host-bridge.{suffix}"
     path = Path.home() / "Library/LaunchAgents" / f"{label}.plist"
     environment = native_env()
-    keys = ("HOME", "PATH", "LANG", "TMPDIR", "VOXPULL_STATE_DIR", "VOXPULL_DATA_DIR",
+    environment.update(HOME=str(Path.home()), LANG="en_US.UTF-8", PATH=os.pathsep.join([
+        str(ROOT / ".local-tools/bin"), str(Path.home() / ".local/bin"),
+        str(Path.home() / ".docker/bin"), "/opt/homebrew/bin", "/usr/local/bin",
+        "/usr/bin", "/bin", "/usr/sbin", "/sbin",
+    ]))
+    keys = ("HOME", "PATH", "LANG", "VOXPULL_STATE_DIR", "VOXPULL_DATA_DIR",
             "VOXPULL_HOST", "VOXPULL_PORT", "PLAYWRIGHT_BROWSERS_PATH", "VOXPULL_FFMPEG_BIN")
     spec = {
         "Label": label, "ProgramArguments": command,
@@ -111,7 +116,17 @@ def start_bridge_agent(command):
         temporary.write_bytes(content)
         temporary.chmod(0o600)
         temporary.replace(path)
-        subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)], check=True)
+        # bootout returns before launchd has finished removing a service.
+        # Retry its transient EIO response instead of racing a fresh bootstrap.
+        for attempt in range(10):
+            result = subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)],
+                                    capture_output=True, text=True, check=False)
+            if result.returncode == 0:
+                break
+            if result.returncode != 5 or attempt == 9:
+                detail = result.stderr.strip() or result.stdout.strip() or f"退出码 {result.returncode}"
+                raise RuntimeError(f"本机文件夹服务注册失败：{detail}")
+            time.sleep(.3)
     health = BRIDGE / "health.json"
     for _ in range(100):
         try:
