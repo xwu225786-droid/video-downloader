@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -74,7 +76,67 @@ def healthy():
         return False
 
 
+def bridge_agent_spec(command):
+    suffix = hashlib.sha256(str(ROOT).encode()).hexdigest()[:12]
+    label = f"com.voxpull.host-bridge.{suffix}"
+    path = Path.home() / "Library/LaunchAgents" / f"{label}.plist"
+    environment = native_env()
+    keys = ("HOME", "PATH", "LANG", "TMPDIR", "VOXPULL_STATE_DIR", "VOXPULL_DATA_DIR",
+            "VOXPULL_HOST", "VOXPULL_PORT", "PLAYWRIGHT_BROWSERS_PATH", "VOXPULL_FFMPEG_BIN")
+    spec = {
+        "Label": label, "ProgramArguments": command,
+        "WorkingDirectory": str(Path.home()),
+        "EnvironmentVariables": {key: environment[key] for key in keys if key in environment},
+        "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 10,
+        "ProcessType": "Interactive", "LimitLoadToSessionType": "Aqua",
+        "StandardOutPath": str(Path.home() / "Library/Logs/VoxPull" / f"host-bridge-{suffix}.log"),
+        "StandardErrorPath": str(Path.home() / "Library/Logs/VoxPull" / f"host-bridge-{suffix}.log"),
+    }
+    return path, f"gui/{os.getuid()}/{label}", plistlib.dumps(spec)
+
+
+def bridge_agent_loaded(target):
+    return subprocess.run(["launchctl", "print", target], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
+def start_bridge_agent(command):
+    path, target, content = bridge_agent_spec(command)
+    log = Path(plistlib.loads(content)["StandardErrorPath"])
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if not (path.is_file() and path.read_bytes() == content and bridge_agent_loaded(target)):
+        stop_bridge()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_bytes(content)
+        temporary.chmod(0o600)
+        temporary.replace(path)
+        subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)], check=True)
+    health = BRIDGE / "health.json"
+    for _ in range(100):
+        try:
+            value = json.loads(health.read_text())
+            if time.time() - health.stat().st_mtime < 15:
+                os.kill(value["pid"], 0)
+                (STATE / "docker-host-bridge.json").write_text(json.dumps({"pid": value["pid"]}))
+                return
+        except (OSError, ValueError, KeyError):
+            pass
+        time.sleep(.1)
+    raise RuntimeError(f"本机文件夹服务启动失败，请查看 {log}")
+
+
 def start_bridge():
+    command = [str(PYTHON), "-m", "voxpull.infrastructure.host_bridge_server", "--directory", str(BRIDGE),
+               "--data-dir", str(DATA), "--verification-script", str(VERIFICATION_SCRIPT)]
+    location = DATA/"storage-location.json"
+    if location.is_file():
+        media_root = Path(json.loads(location.read_text())["media_root"]).resolve()
+        if not media_root.is_relative_to(DATA):
+            raise RuntimeError("素材根目录位于默认数据目录外，请先在compose.yaml加入对应绑定挂载")
+    if sys.platform == "darwin":
+        start_bridge_agent(command)
+        return
     pid_path = STATE/"docker-host-bridge.json"
     if pid_path.exists():
         pid = json.loads(pid_path.read_text())["pid"]
@@ -89,13 +151,6 @@ def start_bridge():
                 stop_bridge()
         except ProcessLookupError:
             pass
-    command = [str(PYTHON), "-m", "voxpull.infrastructure.host_bridge_server", "--directory", str(BRIDGE),
-               "--data-dir", str(DATA), "--verification-script", str(VERIFICATION_SCRIPT)]
-    location = DATA/"storage-location.json"
-    if location.is_file():
-        media_root = Path(json.loads(location.read_text())["media_root"]).resolve()
-        if not media_root.is_relative_to(DATA):
-            raise RuntimeError("素材根目录位于默认数据目录外，请先在compose.yaml加入对应绑定挂载")
     with (STATE/"docker-host-bridge.log").open("ab") as log:
         process = subprocess.Popen(command, cwd=ROOT/"VoxPull", env=native_env(), stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     pid_path.write_text(json.dumps({"pid":process.pid}))
@@ -106,6 +161,11 @@ def start_bridge():
 
 
 def stop_bridge():
+    if sys.platform == "darwin":
+        agent, target, _ = bridge_agent_spec([])
+        if bridge_agent_loaded(target):
+            subprocess.run(["launchctl", "bootout", target], check=True)
+        agent.unlink(missing_ok=True)
     path = STATE/"docker-host-bridge.json"
     if path.is_file():
         pid = json.loads(path.read_text())["pid"]

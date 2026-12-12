@@ -516,3 +516,52 @@ async def test_gallery_cover_response_uses_its_actual_image_format(tmp_path):
         response = await client.get(f"/api/jobs/{job.id}/cover")
         assert response.status_code == 200 and response.content == cover.read_bytes()
         assert response.headers["content-type"] == "image/png"
+
+
+async def test_folder_picker_reports_bridge_failure_without_changing_storage(tmp_path):
+    from voxpull.infrastructure.directory_picker import DirectoryPickerError
+    app = create_app(make_settings(tmp_path))
+    storage = app.state.container.storage
+    original = storage.media_root
+    app.state.container.directory_picker.choose = AsyncMock(
+        side_effect=DirectoryPickerError("本机文件夹服务未运行，请重新运行项目的启动入口后重试"))
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/storage/location")
+    assert response.status_code == 409
+    assert "选择窗口" in response.json()["message"]
+    assert "本机文件夹服务未运行" in response.json()["detail"]
+    assert "允许写入" not in response.json()["message"]
+    assert storage.media_root == original
+    assert not storage.location_path.exists()
+
+
+async def test_folder_selection_still_reports_real_write_failure(tmp_path):
+    app = create_app(make_settings(tmp_path))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    app.state.container.directory_picker.choose = AsyncMock(return_value=selected)
+    app.state.container.storage.update_media_root = lambda _: (_ for _ in ()).throw(PermissionError("denied"))
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/storage/location")
+    assert response.status_code == 409
+    assert "写入权限" in response.json()["message"]
+
+
+async def test_open_location_explains_offline_bridge(tmp_path):
+    from voxpull.infrastructure.path_opener import PathOpenError
+    app = create_app(make_settings(tmp_path))
+    folder = tmp_path / "作品"
+    folder.mkdir()
+    job = Job(id="offline-bridge", content="test", language="zh", status=JobStatus.COMPLETED,
+              stage=JobStage.COMPLETED, progress=100,
+              result=JobResult(media=MediaInfo(id="media", title="测试", kind=MediaKind.IMAGES,
+                  filename=folder.name, absolute_path=str(folder), saved=True, asset_count=1)))
+    app.state.container.job_service.repository.add(job)
+    app.state.container.path_opener.reveal = AsyncMock(side_effect=PathOpenError("本机文件夹服务未运行"))
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/jobs/offline-bridge/open-location")
+    assert response.status_code == 409
+    assert response.json()["message"] == "本机文件夹服务未运行"

@@ -19,7 +19,7 @@ from voxpull.application.pipeline import TranscriptionPipeline
 from voxpull.application.summary_service import SummaryService
 from voxpull.application.system_service import SystemService
 from voxpull.config import Settings
-from voxpull.domain.errors import VoxPullError
+from voxpull.domain.errors import MediaLocationError, StorageLocationError, VoxPullError
 from voxpull.infrastructure.audio import FfmpegAudioExtractor
 from voxpull.infrastructure.cover import FfmpegCoverExtractor
 from voxpull.infrastructure.browser import PlaywrightBrowser
@@ -220,10 +220,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.exception_handler(VoxPullError)
     async def handle_voxpull_error(_request: Request, exc: VoxPullError) -> JSONResponse:
-        body = ErrorResponse(code=exc.code, message=exc.message, retryable=exc.retryable)
+        body = ErrorResponse(
+            code=exc.code, message=exc.message, retryable=exc.retryable,
+            detail=exc.detail if isinstance(exc, (StorageLocationError, MediaLocationError)) else None,
+        )
         return JSONResponse(
             status_code=_HTTP_STATUS_BY_ERROR.get(exc.code, 500),
-            content=body.model_dump(),
+            content=body.model_dump(exclude_none=True),
         )
 
     application.include_router(transcription.router)

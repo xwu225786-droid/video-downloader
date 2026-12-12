@@ -99,6 +99,13 @@ const elements = {
   storagePathCard: document.querySelector("#storage-path-card"),
   storagePathLabel: document.querySelector("#storage-path-label"),
   storageChange: document.querySelector("#storage-change"),
+  storageEditor: document.querySelector("#storage-editor"),
+  storageInput: document.querySelector("#storage-path-input"),
+  storageBrowse: document.querySelector("#storage-browse"),
+  storageSave: document.querySelector("#storage-save"),
+  storageCancel: document.querySelector("#storage-cancel"),
+  storageErrorDetails: document.querySelector("#storage-error-details"),
+  storageErrorDetail: document.querySelector("#storage-error-detail"),
   storagePathFeedback: document.querySelector("#storage-path-feedback"),
   videoStoragePath: document.querySelector("#video-storage-path"),
   imageStoragePath: document.querySelector("#image-storage-path"),
@@ -197,6 +204,10 @@ let saveVideo = readStorage(SAVE_VIDEO_KEY) === "true";
 const EXTRACT_TXT_KEY = "media.settings.extractTxt";
 let extractTxt = readStorage(EXTRACT_TXT_KEY) !== "false";
 let taskInProgress = false;
+let storageCurrentRoot = "";
+let storageSaving = false;
+let storagePicking = false;
+let storageRevision = 0;
 let transcriptBaseline = "";
 let transcriptDirty = false;
 let viewerAssets = [];
@@ -546,25 +557,97 @@ elements.extractTxtToggle.addEventListener("click", () => {
   writeStorage(EXTRACT_TXT_KEY, String(extractTxt));
   updateExtractTxtUi();
 });
+function syncStorageControls() {
+  elements.storageChange.disabled = taskInProgress || storageSaving;
+  elements.storageInput.disabled = taskInProgress || storageSaving;
+  elements.storageSave.disabled = taskInProgress || storageSaving;
+  elements.storageCancel.disabled = storageSaving;
+  elements.storageBrowse.disabled = taskInProgress || storageSaving || storagePicking;
+  elements.storageBrowse.textContent = storagePicking ? "正在选择…" : "选择文件夹";
+  elements.storageBrowse.setAttribute("aria-busy", String(storagePicking));
+  elements.storageSave.textContent = storageSaving ? "正在保存…" : "保存";
+  elements.storageSave.setAttribute("aria-busy", String(storageSaving));
+}
+
+function storageFeedback(message, error = null) {
+  elements.storagePathFeedback.textContent = message;
+  elements.storagePathFeedback.className = "storage-path-feedback" + (message ? " is-visible" : "") + (error ? " has-error" : "");
+  const detail = typeof error?.detail === "string" ? error.detail : "";
+  elements.storageErrorDetails.hidden = !detail;
+  elements.storageErrorDetails.open = false;
+  elements.storageErrorDetail.textContent = detail;
+}
+
+function closeStorageEditor() {
+  storageRevision += 1;
+  elements.storageEditor.hidden = true;
+  elements.storageChange.setAttribute("aria-expanded", "false");
+  elements.storageChange.focus();
+}
+
 elements.storageChange.addEventListener("click", async () => {
-  elements.storageChange.disabled = true;
-  elements.storageChange.setAttribute("aria-busy", "true");
-  elements.storageChange.textContent = "正在选择…";
-  elements.storagePathFeedback.textContent = "请在系统窗口中选择保存文件夹";
-  elements.storagePathFeedback.className = "storage-path-feedback is-visible";
+  if (!elements.storageEditor.hidden) return;
+  elements.storageEditor.hidden = false;
+  elements.storageChange.setAttribute("aria-expanded", "true");
+  elements.storageInput.value = storageCurrentRoot;
+  storageFeedback("");
+  elements.storageInput.focus();
+  const revision = ++storageRevision;
+  syncStorageControls();
   try {
-    const data = await api("/api/storage/location", { method: "POST" });
-    updateStoragePaths(data.video_storage_path, data.image_storage_path);
-    elements.storagePathFeedback.textContent = data.changed
-      ? `已改为 ${data.media_root_path}`
-      : "未更改保存位置";
+    const data = await api("/api/storage/location");
+    if (revision === storageRevision && !elements.storageEditor.hidden) {
+      storageCurrentRoot = data.media_root_path;
+      elements.storageInput.value = storageCurrentRoot;
+    }
   } catch (error) {
-    elements.storagePathFeedback.textContent = error.message;
-    elements.storagePathFeedback.classList.add("has-error");
+    if (revision === storageRevision) storageFeedback(`无法读取当前位置，仍可手动填写。${error.message}`, error);
+  }
+});
+elements.storageInput.addEventListener("input", () => { storageRevision += 1; storageFeedback(""); });
+elements.storageInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); elements.storageSave.click(); }
+  if (event.key === "Escape" && !storageSaving) { event.preventDefault(); closeStorageEditor(); storageFeedback(""); }
+});
+elements.storageCancel.addEventListener("click", () => { closeStorageEditor(); storageFeedback(""); });
+elements.storageBrowse.addEventListener("click", async () => {
+  storagePicking = true;
+  const revision = storageRevision;
+  syncStorageControls();
+  storageFeedback("请在系统窗口中选择文件夹，也可以直接填写路径后保存");
+  try {
+    const data = await api("/api/storage/picker", { method: "POST" });
+    if (revision !== storageRevision || elements.storageEditor.hidden) return;
+    if (data.path) {
+      elements.storageInput.value = data.path;
+      storageRevision += 1;
+      storageFeedback("已选中文件夹，点击保存后生效");
+    } else storageFeedback("已取消选择，仍可直接填写路径");
+  } catch (error) {
+    if (revision === storageRevision && !elements.storageEditor.hidden) storageFeedback(error.message, error);
   } finally {
-    elements.storageChange.disabled = taskInProgress;
-    elements.storageChange.setAttribute("aria-busy", "false");
-    elements.storageChange.textContent = "更改位置";
+    storagePicking = false;
+    syncStorageControls();
+  }
+});
+elements.storageSave.addEventListener("click", async () => {
+  const path = elements.storageInput.value.trim();
+  if (!path) { storageFeedback("请填写文件夹完整路径", new Error()); elements.storageInput.focus(); return; }
+  storageSaving = true;
+  storageRevision += 1;
+  syncStorageControls();
+  storageFeedback("正在检查并保存位置…");
+  try {
+    const data = await api("/api/storage/location", { method: "POST", body: JSON.stringify({ path }) });
+    storageCurrentRoot = data.media_root_path;
+    updateStoragePaths(data.video_storage_path, data.image_storage_path);
+    closeStorageEditor();
+    storageFeedback(`已改为 ${data.media_root_path}`);
+  } catch (error) {
+    storageFeedback(error.message, error);
+  } finally {
+    storageSaving = false;
+    syncStorageControls();
   }
 });
 async function showAuthWindow() {
@@ -610,7 +693,7 @@ function setSubmitting(isSubmitting) {
   elements.submitJob.classList.toggle("is-loading", isSubmitting);
   elements.submitJob.setAttribute("aria-busy", String(isSubmitting));
   elements.submitJobLabel.textContent = isSubmitting ? "正在提交…" : inputMode === "batch" ? "开始批量处理" : "开始处理";
-  elements.storageChange.disabled = taskInProgress;
+  syncStorageControls();
   elements.modeSingle.disabled = isSubmitting;
   elements.modeBatch.disabled = isSubmitting;
   elements.importBatchLinks.disabled = isSubmitting;
@@ -1683,7 +1766,7 @@ function renderBatch(batch) {
   renderBatchPagination();
   syncQueueSelection();
   taskInProgress = queueSubmitting || !done;
-  elements.storageChange.disabled = taskInProgress;
+  syncStorageControls();
 }
 
 function canSelectQueueItem(job) {

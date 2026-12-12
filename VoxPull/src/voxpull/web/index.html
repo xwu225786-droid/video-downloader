@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#0e1726" media="(prefers-color-scheme: dark)"/>
     <title>素材保存与视频转写</title>
     <link rel="icon" href="/static/favicon.svg?v=20261122-tv" type="image/svg+xml"/>
-    <link rel="stylesheet" href="/static/styles.css?v=20261124-clear-red"/>
+    <link rel="stylesheet" href="/static/styles.css?v=20261212-storage-editor"/>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要内容</a>
@@ -429,12 +429,28 @@
                                     class="storage-change-button"
                                     type="button"
                                     aria-describedby="storage-path-feedback"
+                                    aria-expanded="false" aria-controls="storage-editor"
                             >更改位置</button>
                         </div>
                         <div class="storage-path-list">
                             <code id="video-storage-path" aria-busy="true" translate="no">视频：正在获取…</code>
                             <code id="image-storage-path" aria-busy="true" translate="no">图片：正在获取…</code>
                         </div>
+                        <div id="storage-editor" class="storage-editor" hidden>
+                            <label for="storage-path-input">保存文件夹</label>
+                            <input id="storage-path-input" type="text" autocomplete="off" spellcheck="false"
+                                   placeholder="填写文件夹的完整路径" aria-describedby="storage-input-hint storage-path-feedback"/>
+                            <p id="storage-input-hint" class="storage-input-hint">填写软件所在电脑上的文件夹完整路径。</p>
+                            <div class="storage-editor-actions">
+                                <button id="storage-browse" class="button button-secondary" type="button">选择文件夹</button>
+                                <button id="storage-cancel" class="button button-secondary" type="button">取消</button>
+                                <button id="storage-save" class="button button-primary" type="button">保存</button>
+                            </div>
+                        </div>
+                        <details id="storage-error-details" class="storage-error-details" hidden>
+                            <summary>查看错误详情</summary>
+                            <pre id="storage-error-detail"></pre>
+                        </details>
                         <p id="storage-path-feedback" class="storage-path-feedback" role="status"></p>
                     </div>
                 </div>
@@ -811,8 +827,8 @@
     </div>
 </dialog>
 
-<script src="/static/app.js?v=20261124-cloud-only" defer></script>
+<script src="/static/app.js?v=20261212-storage-editor" defer></script>
 <script src="/static/feishu.js?v=20261108-1" defer></script>
-<script src="/static/speech.js?v=20261124-cloud-only" defer></script>
+<script src="/static/speech.js?v=20261212-storage-editor" defer></script>
 </body>
 </html>

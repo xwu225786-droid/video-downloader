@@ -1582,3 +1582,17 @@ body:has(#material-tag-delete-dialog[open]) { overflow: hidden; }
 .model-inline-config .model-action-grid .button { width: 100%; min-width: 0; min-height: 40px; margin: 0; padding: 8px 12px; font-size: 13px; }
 .model-inline-config .model-action-grid .model-test { grid-column: 1 / -1; background: #fff; color: #26354a; border: 1px solid var(--color-border-default); box-shadow: none; }
 .model-inline-config .model-action-grid .model-test:hover:not(:disabled) { background: #f8fafc; border-color: var(--color-text-secondary); }
+
+/* Storage editor remains usable when a native picker is unavailable. */
+.storage-editor { margin-top: 12px; min-width: 0; }
+.storage-editor[hidden], .storage-error-details[hidden] { display: none; }
+.storage-editor label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--color-text-secondary); }
+.storage-editor input { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--color-border-default); border-radius: 6px; background: white; color: var(--color-text-primary); font: 12px/1.5 var(--font-utility); }
+.storage-editor input:focus-visible { outline: 3px solid var(--color-accent-soft); outline-offset: 1px; }
+.storage-input-hint { margin: 6px 0 10px; color: var(--color-text-secondary); font-size: 11px; line-height: 1.5; }
+.storage-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.storage-editor-actions .button { min-width: 0; padding: 7px 12px; font-size: 12px; }
+.storage-editor-actions #storage-browse { margin-right: auto; }
+.storage-error-details { margin-top: 8px; color: var(--color-status-error); font-size: 11px; }
+.storage-error-details summary { cursor: pointer; }
+.storage-error-details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; }

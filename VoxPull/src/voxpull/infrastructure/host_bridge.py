@@ -32,7 +32,7 @@ def host_request(action: str, payload: dict | None = None, *, timeout: float = 1
     except OSError:
         alive = False
     if not alive:
-        raise HostBridgeError("本机桥接未运行，请使用项目的 Docker 启动入口")
+        raise HostBridgeError("本机文件夹服务未运行，请重新运行项目的启动入口后重试")
     ident = uuid.uuid4().hex
     request = directory / f"{ident}.request.json"
     response = directory / f"{ident}.response.json"

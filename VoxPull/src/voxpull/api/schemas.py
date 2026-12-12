@@ -13,6 +13,7 @@ class ErrorResponse(BaseModel):
     code: str
     message: str
     retryable: bool = False
+    detail: str | None = None
 
 
 class AuthStatusResponse(BaseModel):
@@ -38,6 +39,14 @@ class SystemStatusResponse(BaseModel):
     cookie: SystemComponent
     yt_dlp: SystemComponent
     ffmpeg: SystemComponent
+
+
+class StorageLocationRequest(BaseModel):
+    path: str | None = None
+
+
+class StoragePickerResponse(BaseModel):
+    path: str | None
 
 
 class StorageLocationResponse(BaseModel):

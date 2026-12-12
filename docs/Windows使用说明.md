@@ -55,3 +55,13 @@ Windows 适配包括文件锁、后台启停、子进程树清理、中文路径
 [Windows 自动测试记录](https://github.com/xwu225786-droid/video-downloader/actions/workflows/windows.yml) 由 GitHub Windows runner 执行。测试使用本地样例和模拟接口，不代表各平台的受限作品、登录或网络环境均可访问。系统 Chrome 登录态导入目前仅支持 macOS；Windows 请使用应用内的登录窗口。原 Docker 维护入口未做 Windows 迁移。
 
 运行包来自 [uv](https://github.com/astral-sh/uv/releases)及 [FFmpeg Windows 构建](https://www.gyan.dev/ffmpeg/builds/)，固定下载链接与校验值见 `VoxPull/scripts/windows-runtime.json`。运行依赖适用各自许可证，项目不将这些二进制上传到源码仓库。
+
+## 更改保存位置
+
+点击页面的“更改位置”，直接填写本机已有文件夹的完整路径（例如 `C:\Users\你的用户名\Videos\VoxPull`），再点击“保存”。也可以通过“选择文件夹”填入路径，然后保存；取消选择或取消编辑不会切换保存位置。
+
+Windows 选择窗口使用系统原生接口，不再调用 PowerShell 或 `Add-Type`。若运行环境不能显示桌面窗口，或选择窗口等待超时，仍可直接填写路径保存。界面的“查看错误详情”提供原始诊断信息，后台日志会记录完整异常。
+
+保存前检查目录存在、可以写入，并禁止在任务处理中更改位置。所选位置仅影响后续处理，已经下载的作品仍保留原来的文件位置。更新源码时保留 `VoxPull/data` 和个人运行配置，停止后重新启动服务并刷新网页。
+
+本次文件夹修复使用 Windows 10 可用的原生接口；整个应用当前仍以 Windows 11 x64 为明确支持范围，Windows 10 的下载与登录兼容性需要另行实机验证。

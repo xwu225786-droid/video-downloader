@@ -156,7 +156,9 @@ async def open_job_location(job_id: str, request: Request) -> OpenLocationRespon
         raise MediaLocationError("作品文件夹不存在或已删除")
     try:
         await container.path_opener.reveal(folder)
-    except (PathOpenError, OSError) as exc:
+    except PathOpenError as exc:
+        raise MediaLocationError(str(exc), detail=str(exc)) from exc
+    except OSError as exc:
         raise MediaLocationError(
             "无法打开文件夹，请确认文件仍在原位置",
             detail=str(exc),
