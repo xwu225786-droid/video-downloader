@@ -1,4 +1,3 @@
-import json
 import plistlib
 import shlex
 import subprocess
@@ -58,20 +57,20 @@ def test_launcher_keeps_existing_docker_mode(tmp_path, monkeypatch):
     assert len(calls)==1 and calls[0][-1]=='start' and calls[0][-2].endswith('scripts/docker_app.py')
 
 
-def test_windows_shortcut_uses_encoded_unicode_paths(tmp_path, monkeypatch):
+def test_windows_shortcut_passes_unicode_paths_to_native_shell(tmp_path, monkeypatch):
+    from voxpull.infrastructure import windows_shortcut
     root = tmp_path / "中文 O'Brien $(literal)"
     python = root / 'VoxPull/.venv/Scripts/pythonw.exe'
     monkeypatch.setattr(desktop_shortcut, 'project_python', lambda *a, **kw: python)
-    def run(command, **kw):
-        import base64
-        script=base64.b64decode(command[-1]).decode('utf-16-le')
-        assert command[:4] == ['powershell.exe','-NoProfile','-NonInteractive','-EncodedCommand']
-        assert "O''Brien" in script and 'pythonw.exe' in script
-        assert 'Add-Type' not in script
-        assert 'voxpull.desktop' in script and 'IconLocation' in script
-        return SimpleNamespace(returncode=0,stdout=json.dumps({'path':str(tmp_path / '视频下载器.lnk')}),stderr='')
-    monkeypatch.setattr(desktop_shortcut.subprocess,'run',run)
-    assert desktop_shortcut.create_windows(root,tmp_path).name=='视频下载器.lnk'
+    calls=[]
+    monkeypatch.setattr(windows_shortcut, 'desktop_directory', lambda: tmp_path)
+    def create(path,target,arguments,working,icon):
+        calls.append((path,target,arguments,working,icon))
+        return path
+    monkeypatch.setattr(windows_shortcut, 'create_shortcut', create)
+    assert desktop_shortcut.create_windows(root).name=='视频下载器.lnk'
+    assert calls[0][1]==python and str(root) in calls[0][2]
+    assert calls[0][3]==root/'VoxPull' and calls[0][4].name=='desktop.ico'
 
 
 @pytest.mark.skipif(sys.platform != 'darwin', reason='Mac application bundle')

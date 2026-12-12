@@ -1,5 +1,4 @@
 """Run the desktop entry against an isolated service and validate real shortcuts."""
-import json
 import socket
 import subprocess
 import sys
@@ -38,17 +37,14 @@ async def test_desktop_entry_starts_once_and_reopens_existing_service(tmp_path,m
 
 @pytest.mark.skipif(sys.platform!='win32',reason='Real Windows shortcut COM object')
 def test_real_windows_shortcut_properties_and_safe_recreation(tmp_path):
-    import base64
+    import struct
+    from voxpull.infrastructure.windows_shortcut import read_shortcut
     root=Path(__file__).resolve().parents[3]
     folder=tmp_path/"中文 O'Brien 桌面"
     link=desktop_shortcut.create_windows(root,folder)
     assert link.is_file() and desktop_shortcut.create_windows(root,folder)==link
-    script=("[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); $w=New-Object -ComObject WScript.Shell; "
-            "$s=$w.CreateShortcut("+desktop_shortcut._ps_string(str(link))+"); "
-            "@{target=$s.TargetPath;arguments=$s.Arguments;working=$s.WorkingDirectory;icon=$s.IconLocation}|ConvertTo-Json -Compress")
-    command=['powershell.exe','-NoProfile','-EncodedCommand',base64.b64encode(script.encode('utf-16-le')).decode()]
-    result=subprocess.run(command,capture_output=True,encoding='utf-8',check=True,timeout=30)
-    info=json.loads(result.stdout)
+    info=read_shortcut(link)
     assert Path(info['target'])==desktop.project_python(root,windowed=True)
     assert 'voxpull.desktop' in info['arguments'] and str(root) in info['arguments']
     assert Path(info['working'])==root/'VoxPull' and 'desktop.ico' in info['icon']
+    assert struct.unpack_from('<I',link.read_bytes(),20)[0] & 0x80, 'Shortcut string data must be Unicode'
